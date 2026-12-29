@@ -76,8 +76,8 @@ html.cd-theme-anim *::after {
   100% { transform: translateX(240%) skewX(-20deg); }
 }
 @keyframes cdRipple {
-  0%   { transform: scale(0); opacity: 0.42; }
-  100% { transform: scale(2.8); opacity: 0; }
+  0%   { transform: scale(0); opacity: 0.24; }
+  100% { transform: scale(1.85); opacity: 0; }
 }
 @keyframes cdBarShine {
   0%   { transform: translateX(-100%); }
@@ -146,8 +146,90 @@ html.cd-theme-anim *::after {
   border-radius: 50%;
   pointer-events: none;
   background: currentColor;
-  animation: cdRipple 0.58s var(--ease-out-expo) forwards;
+  animation: cdRipple 0.48s var(--ease-out-expo) forwards;
   z-index: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .cd-ripple { display: none !important; }
+  .cd-spot::before { display: none !important; }
+  .btn, .nav-item, .seg-btn, .tab-btn, .more-menu-btn {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* ─── Mobile Modal & Button Overflow Fixes ─── */
+.modal-form .btn {
+  min-width: 0;
+  max-width: 100%;
+}
+.modal-form [style*="display:flex"] {
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  dialog {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 90dvh !important;
+    margin: auto !important;
+  }
+  .modal-form {
+    padding: 18px 16px !important;
+    gap: 13px !important;
+  }
+  .modal-form .btn {
+    white-space: normal !important;
+    text-align: center;
+    line-height: 1.25;
+    padding: 9px 12px !important;
+    font-size: 13px !important;
+  }
+  .modal-form .btn.sm {
+    padding: 8px 11px !important;
+    font-size: 12.5px !important;
+  }
+  .modal-form div:has(> [data-act="export"]) {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  .modal-form div:has(> [data-act="export"]) .btn {
+    width: 100% !important;
+  }
+  .modal-form #modalerr + div {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    align-items: stretch !important;
+  }
+  .modal-form #modalerr + div > .grow {
+    display: none !important;
+  }
+  .modal-form #modalerr + div > [data-act="m-del"] {
+    order: 3;
+    width: 100% !important;
+    margin-top: 2px;
+  }
+  .modal-form #modalerr + div > [data-act="m-cancel"] {
+    order: 1;
+    flex: 1 1 0;
+    border: 1px solid var(--line);
+  }
+  .modal-form #modalerr + div > button[type="submit"],
+  .modal-form #modalerr + div > .btn.primary {
+    order: 2;
+    flex: 1.35 1 0;
+  }
+  .modal-header {
+    gap: 10px;
+  }
+  .modal-header h2 {
+    font-size: 17px !important;
+  }
+  .actions-row .btn {
+    white-space: normal !important;
+    font-size: 13px !important;
+    padding: 8px 12px !important;
+  }
 }
 
 /* ─── Brand & Sidebar Polish ─── */
@@ -2314,6 +2396,7 @@ html.cd-zen-active #cd-room-pill {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .cd-pk-title {
   display: inline-flex;
@@ -2535,25 +2618,26 @@ html.cd-zen-active #cd-room-pill {
   /* ─── 3. Ripple Effect + Click Coordinate Tracking ─── */
   document.addEventListener('pointerdown', ev => {
     cdState.lastClickXY = { x: ev.clientX, y: ev.clientY };
-    if (reducedMotion()) return;
+    if (reducedMotion() || ev.pointerType === 'touch') return;
     const host = ev.target.closest('.btn, .nav-item, .seg-btn, .tab-btn, .prompt-chip, .more-menu-btn, .cd-fab-action, .cd-fab-main, .cd-sim-toggle');
     if (!host || host.disabled) return;
+    host.classList.add('cd-ripple-host');
     const rect = host.getBoundingClientRect();
-    const size = Math.max(rect.width, rect.height) * 0.9;
+    const size = Math.min(120, Math.max(rect.width, rect.height) * 0.85);
     const rip = document.createElement('span');
     rip.className = 'cd-ripple';
     rip.style.width = rip.style.height = size + 'px';
     rip.style.left = (ev.clientX - rect.left - size / 2) + 'px';
     rip.style.top = (ev.clientY - rect.top - size / 2) + 'px';
     host.appendChild(rip);
-    setTimeout(() => rip.remove(), 600);
+    setTimeout(() => rip.remove(), 520);
   }, { passive: true });
 
   /* ─── 4. Pointer Spotlight Glow Tracking ─── */
   let spotRaf = 0;
   let lastMoveEv = null;
   document.addEventListener('pointermove', ev => {
-    if (reducedMotion()) return;
+    if (reducedMotion() || ev.pointerType === 'touch') return;
     lastMoveEv = ev;
     if (spotRaf) return;
     spotRaf = requestAnimationFrame(() => {
@@ -7027,8 +7111,11 @@ html.cd-zen-active #cd-room-pill {
       `;
     }
 
-    const actions = form.querySelector('.modal-actions') || form.lastElementChild;
-    if (actions && actions.classList && actions.classList.contains('modal-actions')) {
+    const modalErr = form.querySelector('#modalerr');
+    const actions = form.querySelector('.modal-actions');
+    if (modalErr) {
+      form.insertBefore(section, modalErr);
+    } else if (actions) {
       form.insertBefore(section, actions);
     } else {
       form.appendChild(section);
