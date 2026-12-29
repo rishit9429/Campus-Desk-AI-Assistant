@@ -4359,6 +4359,8 @@ html.cd-zen-active #cd-room-pill {
       (mkRes.data || []).forEach(r => { marksObj[r.mark_key] = r.status; });
 
       const sRow = setRes.data || {};
+      const cachedLocal = l.get('cd:data:' + uid, null) || {};
+      const cachedSettings = (cachedLocal && typeof cachedLocal === 'object' && cachedLocal.settings) ? cachedLocal.settings : {};
       const cloudData = {
         subjects: (subRes.data || []).map(r => ({
           id: r.id, name: r.name, code: r.code || '', color: r.color || '#4F46E5',
@@ -4387,7 +4389,7 @@ html.cd-zen-active #cd-room-pill {
           target: +(sRow.target || 75),
           dueHours: +(sRow.due_hours || 48),
           city: sRow.city || 'Pune',
-          geminiKey: (k.data && k.data.settings && k.data.settings.geminiKey) || (l.get('cd:data:' + uid, {}).settings || {}).geminiKey || '',
+          geminiKey: (k.data && k.data.settings && k.data.settings.geminiKey) || cachedSettings.geminiKey || '',
           theme: sRow.theme || l.get('cd:theme', 'system'),
           notify: !!sRow.notify,
           focusMin: +(sRow.focus_min || 25),
@@ -4449,8 +4451,12 @@ html.cd-zen-active #cd-room-pill {
       setSyncStatus('synced');
       return true;
     } catch (err) {
+      const msg = (err && err.message) ? err.message : 'Could not load cloud data';
       console.error('Supabase pull error:', err);
-      setSyncStatus('error', err && err.message ? err.message : 'Could not load cloud data');
+      setSyncStatus('error', msg);
+      const errEl = document.getElementById('autherr');
+      if (errEl && !k.user) { errEl.style.color = 'var(--bad)'; errEl.textContent = 'Sign-in error: ' + msg; }
+      if (typeof Lt === 'function') Lt('Sync error: ' + msg);
       return false;
     } finally {
       syncState.isPulling = false;
@@ -4643,7 +4649,7 @@ html.cd-zen-active #cd-room-pill {
   const _origLSet = l.set.bind(l);
   l.set = function(key, val) {
     _origLSet(key, val);
-    if (isCloudUser() && key && (
+    if (isCloudUser() && val !== null && val !== undefined && key && (
       key.startsWith('cd:data:') ||
       key.startsWith('cd:chat:') ||
       key.startsWith('cd:xp:') ||
@@ -4653,6 +4659,22 @@ html.cd-zen-active #cd-room-pill {
       schedulePush();
     }
   };
+
+  /* ─── Wrap Global Logout J() (used by Delete Account Data too!) ─── */
+  if (typeof J === 'function') {
+    const _origJ = J;
+    J = function() {
+      clearTimeout(syncState.syncTimer);
+      const hadCloud = !!syncState.activeCloudUid;
+      syncState.activeCloudUid = null;
+      syncState.isPulling = false;
+      if (sb && hadCloud) {
+        sb.auth.signOut().catch(() => {});
+      }
+      setSyncStatus(sb ? 'idle' : 'offline');
+      _origJ();
+    };
+  }
 
   /* ─── Intercept Auth Form For Real Supabase Auth ─── */
   document.addEventListener('submit', async ev => {
@@ -4870,7 +4892,7 @@ html.cd-zen-active #cd-room-pill {
     }).catch(() => {});
 
     sb.auth.onAuthStateChange((event, sess) => {
-      if (event === 'SIGNED_IN' && sess && sess.user && syncState.activeCloudUid !== sess.user.id && !syncState.isPulling) {
+      if (event === 'SIGNED_IN' && sess && sess.user && (!k.user || syncState.activeCloudUid !== sess.user.id) && !syncState.isPulling) {
         const meta = sess.user.user_metadata || {};
         pullFromCloud(sess.user.id, sess.user.email, meta.full_name || meta.name);
       }
