@@ -1181,6 +1181,39 @@ dialog[open]::backdrop {
 .cd-fab-wrap.open .cd-fab-main svg {
   transform: rotate(135deg);
 }
+.cd-fab-ai {
+  width: 54px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand);
+  border: 1.5px solid var(--brand-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(99, 102, 241, 0.08);
+  transition: transform 0.24s var(--ease-spring), background 0.18s ease, color 0.18s ease, box-shadow 0.22s ease;
+  cursor: pointer;
+}
+.cd-fab-ai:hover {
+  background: linear-gradient(135deg, #6366F1, #8B5CF6);
+  color: #fff;
+  border-color: transparent;
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: 0 12px 26px var(--glow-brand);
+}
+.cd-fab-ai svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.cd-fab-ai-lbl {
+  line-height: 1;
+}
 .cd-fab-backdrop {
   position: fixed;
   inset: 0;
@@ -2636,6 +2669,10 @@ html.cd-zen-active #cd-room-pill {
       </div>
       <button class="cd-fab-main" id="cd-fab-toggle" aria-label="Quick actions" aria-expanded="false" title="Quick Actions">
         ${x('plus', 24)}
+      </button>
+      <button type="button" class="cd-fab-ai" id="cd-fab-ai" data-cd-fab="chat" aria-label="Ask AI Copilot" title="Ask AI">
+        ${x('spark', 19)}
+        <span class="cd-fab-ai-lbl">AI</span>
       </button>
     `;
     document.body.appendChild(fabWrap);
@@ -5300,9 +5337,12 @@ html.cd-zen-active #cd-room-pill {
 
 
 /* ═══════════════════════════════════════════════════════════
-   Campus Desk — Bottom-Right Sign-In Welcome Popup
+   Campus Desk — One-Time New-Account Welcome Popup
    ═══════════════════════════════════════════════════════════ */
 (function initWelcomePopup() {
+  const DONE_SENTINEL = '__cd_welcome_done__';
+  const localDoneKey = (uid) => 'cd:welcome_done:' + uid;
+
   let pop = document.getElementById('cd-welcome-pop');
   if (!pop) {
     pop = document.createElement('aside');
@@ -5328,23 +5368,42 @@ html.cd-zen-active #cd-room-pill {
   }
 
   let lastSeenUid = k.user ? k.user.id : null;
-  let forceShowOnNextSignIn = !k.user; // if booting logged-out, next login is a fresh sign-in
-  const sessionKey = (uid) => 'cd:welcome_shown:' + uid;
+  let justRegistered = false; // set true ONLY when submitting the Register tab
 
-  function markShown(uid) {
+  function isPermanentlyDone(uid) {
+    if (!uid) return true;
+    try {
+      if (localStorage.getItem(localDoneKey(uid)) === '1') return true;
+    } catch (e) {}
+    if (k.data && Array.isArray(k.data.dismissed) && k.data.dismissed.includes(DONE_SENTINEL)) {
+      return true;
+    }
+    return false;
+  }
+
+  function markPermanentlyDone(uid) {
     if (!uid) return;
-    try { sessionStorage.setItem(sessionKey(uid), '1'); } catch (e) {}
+    try { localStorage.setItem(localDoneKey(uid), '1'); } catch (e) {}
+    if (k.data) {
+      if (!Array.isArray(k.data.dismissed)) k.data.dismissed = [];
+      if (!k.data.dismissed.includes(DONE_SENTINEL)) {
+        k.data.dismissed.push(DONE_SENTINEL);
+        try { if (typeof j === 'function') j(); } catch (e) {}
+      }
+    }
   }
 
-  function wasShown(uid) {
-    if (!uid) return false;
-    try { return sessionStorage.getItem(sessionKey(uid)) === '1'; } catch (e) { return false; }
+  function isBrandNewEmptyAccount() {
+    if (!k.data) return false;
+    return !(k.data.subjects || []).length &&
+           !(k.data.timetable || []).length &&
+           !(k.data.assignments || []).length &&
+           !(k.data.notes || []).length;
   }
 
-  function showWelcome(uid) {
+  function showWelcomeOnce(uid) {
     if (!k.user || !uid) return;
-    markShown(uid);
-    // Small delay so the dashboard entrance animation finishes smoothly first
+    markPermanentlyDone(uid); // permanently record right away so it NEVER shows again on future logins
     setTimeout(() => {
       if (!k.user) return;
       pop.classList.add('open');
@@ -5353,37 +5412,45 @@ html.cd-zen-active #cd-room-pill {
 
   function hideWelcome() {
     pop.classList.remove('open');
+    if (k.user && k.user.id) markPermanentlyDone(k.user.id);
   }
 
-  // Trigger whenever user transitions from signed-out (or another user) -> signed-in
-  function checkSignInTransition() {
+  function checkNewAccountTransition() {
     const curUid = k.user ? k.user.id : null;
     if (!curUid) {
-      hideWelcome();
+      pop.classList.remove('open');
       lastSeenUid = null;
-      forceShowOnNextSignIn = true;
       return;
     }
-    if (curUid !== lastSeenUid) {
-      const shouldShow = forceShowOnNextSignIn || !wasShown(curUid);
-      lastSeenUid = curUid;
-      forceShowOnNextSignIn = false;
-      if (shouldShow) showWelcome(curUid);
+    if (curUid === lastSeenUid) return;
+    lastSeenUid = curUid;
+
+    const regFlag = justRegistered;
+    justRegistered = false;
+
+    // Never show for Local Demo account
+    if (k.user.email === 'alex@campus.edu') return;
+
+    // Already shown/dismissed previously (on this device OR synced from Supabase)
+    if (isPermanentlyDone(curUid)) return;
+
+    // Show ONLY for an explicit new registration OR a genuinely brand-new empty account
+    if (regFlag || isBrandNewEmptyAccount()) {
+      showWelcomeOnce(curUid);
+    } else {
+      // Existing account with data logging in for the first time after update — silence permanently
+      markPermanentlyDone(curUid);
     }
   }
 
-  // Also ensure explicit Demo / Sign-In / Sign-Up always shows the welcome popup
   document.addEventListener('click', ev => {
     if (ev.target.closest('[data-act="demo"]')) {
-      forceShowOnNextSignIn = true;
+      justRegistered = false;
     }
     if (ev.target.closest('[data-act="logout"]')) {
-      hideWelcome();
-      if (k.user && k.user.id) {
-        try { sessionStorage.removeItem(sessionKey(k.user.id)); } catch (e) {}
-      }
+      pop.classList.remove('open');
       lastSeenUid = null;
-      forceShowOnNextSignIn = true;
+      justRegistered = false;
     }
     if (ev.target.closest('[data-cd-welcome-close]')) {
       hideWelcome();
@@ -5405,9 +5472,10 @@ html.cd-zen-active #cd-room-pill {
     }
   });
 
+  // Mark ONLY when submitting the Register ("up") tab
   document.addEventListener('submit', ev => {
     if (ev.target && ev.target.id === 'authform') {
-      forceShowOnNextSignIn = true;
+      justRegistered = (k.authTab === 'up');
     }
   }, true);
 
@@ -5418,11 +5486,10 @@ html.cd-zen-active #cd-room-pill {
   const _prevStW = st;
   st = function() {
     _prevStW();
-    checkSignInTransition();
+    checkNewAccountTransition();
   };
 
-  // Show on first load for a fresh session if user is already signed in and hasn't seen it this tab
-  checkSignInTransition();
+  checkNewAccountTransition();
 })();
 
 
