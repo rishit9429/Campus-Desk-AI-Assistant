@@ -1,5 +1,5 @@
-/* Campus Desk Service Worker — v14 */
-const CACHE_NAME = 'campus-desk-v14';
+/* Campus Desk Service Worker — v16 */
+const CACHE_NAME = 'campus-desk-v16';
 const CORE_ASSETS = [
   './',
   './index.html',
