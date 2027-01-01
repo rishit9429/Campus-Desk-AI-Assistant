@@ -5815,15 +5815,7 @@ renderNavEntries();
 maybeHandlePendingPack();
 })();
 (function initCampusHub() {
-const DEFAULT_PORTALS = [
-{ id: 'samarth', icon: '🎓', label: 'Samarth Portal', url: 'https://samarth.edu.in/' },
-{ id: 'vlabs', icon: '🧪', label: 'Virtual Labs', url: 'https://www.vlab.co.in/' },
-{ id: 'digilocker', icon: '🪪', label: 'DigiLocker', url: 'https://www.digilocker.gov.in/' },
-{ id: 'nsp', icon: '💰', label: 'Scholarships', url: 'https://scholarships.gov.in/' },
-{ id: 'swayam', icon: '📚', label: 'SWAYAM', url: 'https://swayam.gov.in/' },
-{ id: 'abc', icon: '🆔', label: 'ABC ID / NAD', url: 'https://www.abc.gov.in/' },
-{ id: 'edistrict', icon: '🏛️', label: 'eDistrict UP', url: 'https://edistrict.up.gov.in/' }
-];
+const DEFAULT_PORTALS = [];
 const COURSES = ['All', 'BCA', 'MCA', 'B.Sc.', 'M.Sc.', 'B.Tech', 'BBA', 'MBA', 'B.Com', 'B.A.', 'LLB', 'Other'];
 const SEMESTERS = ['All', 'Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5', 'Sem 6', 'Sem 7', 'Sem 8'];
 const getSB = () => window.__cdSB || null;
@@ -5853,6 +5845,7 @@ const anchor = document.getElementById('cd-hub-banner') || main.querySelector('.
 if (!anchor) return;
 const custom = loadCustomPortals();
 const all = DEFAULT_PORTALS.concat(custom.map(c0 => ({ ...c0, custom: true })));
+if (!all.length) return;
 const wrap = document.createElement('section');
 wrap.id = 'cd-portals-wrap';
 wrap.className = 'cd-portals-wrap';
