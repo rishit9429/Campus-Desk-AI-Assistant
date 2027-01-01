@@ -8028,20 +8028,27 @@ html.cd-zen-active #cd-room-pill {
   const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const MONTH_MAP = {
-    jan:0, january:0, jau:0, janu:0, janv:0,
-    feb:1, february:1, feh:1, febr:1,
-    mar:2, march:2, nar:2,
-    apr:3, april:3, aprl:3,
-    may:4,
-    jun:5, june:5,
-    jul:6, july:6,
-    aug:7, august:7, auy:7,
-    sep:8, sept:8, september:8, sepl:8,
-    oct:9, october:9,
-    nov:10, november:10,
-    dec:11, december:11, decr:11
+    jan:0, january:0, jau:0, janu:0, janv:0, 'जनवरी':0,
+    feb:1, february:1, feh:1, febr:1, 'फरवरी':1, 'फ़रवरी':1,
+    mar:2, march:2, nar:2, 'मार्च':2,
+    apr:3, april:3, aprl:3, 'अप्रैल':3, 'अप्रिल':3,
+    may:4, 'मई':4,
+    jun:5, june:5, 'जून':5,
+    jul:6, july:6, 'जुलाई':6,
+    aug:7, august:7, auy:7, 'अगस्त':7,
+    sep:8, sept:8, september:8, sepl:8, 'सितम्बर':8, 'सितंबर':8,
+    oct:9, october:9, 'अक्टूबर':9, 'अक्तूबर':9,
+    nov:10, november:10, 'नवम्बर':10, 'नवंबर':10,
+    dec:11, december:11, decr:11, 'दिसम्बर':11, 'दिसंबर':11
   };
   const WEEKDAY_RE = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b/gi;
+  const HI_WEEKDAY_RE = /(?:सोमवार|मंगलवार|बुधवार|गुरुवार|बृहस्पतिवार|शुक्रवार|शनिवार|रविवार|इतवार|से|तक)/g;
+  const HI_SAMVAT_RE = /(?:अधिक|शुद्ध)?\s*(?:माघ|फाल्गुन|चैत्र|वैशाख|ज्येष्ठ|आषाढ़|आषाढ|श्रावण|सावन|भाद्रपद|भादों|आश्विन|कार्तिक|मार्गशीर्ष|अगहन|पौष)\s+(?:कृष्ण|शुक्ल)\s+\S+(?:\s+से(?:\s+\S+){0,4})?(?:\s+20[789]\d)?/g;
+  const HI_HEADER_RE = /(?:महाविद्यालय|विश्वविद्यालय\s+अवकाश\s+सूची|अवकाश\s+विवरण|विक्रम\s+सम्वत्|क्र\.\s*अवकाश|उपरोक्त\s+तारांकित|नोट\s*[:\-]|दिनांक\s+दिन)/;
+  const DEVA_DIGITS = {'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
+  function toAsciiDigits(str) {
+    return String(str || '').replace(/[०-९]/g, ch => DEVA_DIGITS[ch] || ch);
+  }
   const REGIONS = ['All', 'Uttar Pradesh', 'Delhi', 'Chennai / Tamil Nadu', 'Punjab', 'Haryana', 'All India'];
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -8177,6 +8184,7 @@ html.cd-zen-active #cd-room-pill {
   let ocrRawText = '';
   let previewImgUrl = '';
   let defaultYear = todayDate.getFullYear();
+  let ocrLang = 'eng+hin'; // 'eng+hin' | 'eng'
   let draftRows = [];
 
   function storeKey() {
@@ -8265,37 +8273,44 @@ html.cd-zen-active #cd-room-pill {
     return added;
   }
 
-  /* ─── Upgraded OCR-Typo & Multi-Line Holiday Parser ─── */
+  /* ─── Upgraded OCR-Typo, Hindi (Devanagari) & Multi-Line Holiday Parser ─── */
   function normalizeOcrLine(raw) {
-    return String(raw || '')
+    return toAsciiDigits(String(raw || ''))
       .replace(/\b0ct\b/gi, 'Oct')
       .replace(/\bN0v\b/gi, 'Nov')
       .replace(/\b2[Oo](\d{2})\b/g, '20$1')
       .replace(/(\d)[Oo](\d)/g, '$10$2')
       .replace(/\b[Oo](\d)(?=[\s\/\-\.])/g, '0$1')
       .replace(/\b[Il](\d)(?=[\s\/\-\.])/g, '1$1')
-      .replace(/[•▪►■♦◆●]/g, ' ')
+      .replace(/[•▪►■♦◆●।]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
   function cleanHolidayName(raw) {
     return String(raw || '')
+      .replace(HI_SAMVAT_RE, ' ')
       .replace(WEEKDAY_RE, ' ')
-      .replace(/^\s*(?:sr\.?\s*no\.?|s\.?\s*no\.?|no\.?|\d{1,3}[\.\)\-:])\s*/i, '')
-      .replace(/[|–—:,\-()\[\]{}]+/g, ' ')
+      .replace(HI_WEEKDAY_RE, ' ')
+      .replace(/\b20[789]\d\b/g, ' ') // strip stray Vikram Samvat years (e.g. 2082, 2083)
+      .replace(/^\s*(?:sr\.?\s*no\.?|s\.?\s*no\.?|no\.?|क्र\.?|\d{1,3}[\.\)\-:])\s*/i, '')
+      .replace(/[|–—:,*•\[\]{}]+/g, ' ')
+      .replace(/\b(?:अवधि|दिनांक|दिन|विक्रम|सम्वत्|विवरण)\b/g, ' ')
+      .replace(/\s+\d{1,2}\s+/g, ' ') // strip duration column numbers (1, 2, 4)
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
-      .slice(0, 90);
+      .replace(/^[^A-Za-z0-9\u0900-\u097F]+|[^A-Za-z0-9\u0900-\u097F\)]+$/g, '')
+      .slice(0, 95);
   }
 
   function extractDateFromLine(line, fy) {
-    const mNames = 'jan(?:uary)?|jau|janu|janv|feb(?:ruary)?|feh|febr|mar(?:ch)?|nar|apr(?:il)?|aprl|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|auy|sep(?:t|tember)?|sepl|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|decr';
-    const reRange = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:to|\\-|–|—)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mNames})\\b(?:[\\s,]*(\\d{2,4}))?`, 'i');
+    const mNamesEn = 'jan(?:uary)?|jau|janu|janv|feb(?:ruary)?|feh|febr|mar(?:ch)?|nar|apr(?:il)?|aprl|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|auy|sep(?:t|tember)?|sepl|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|decr';
+    const mNamesHi = 'जनवरी|फरवरी|फ़रवरी|मार्च|अप्रैल|अप्रिल|मई|जून|जुलाई|अगस्त|सितम्बर|सितंबर|अक्टूबर|अक्तूबर|नवम्बर|नवंबर|दिसम्बर|दिसंबर';
+    const reFullRange = /\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](20\d{2})\s*(?:to|से|\-|–|—)\s*(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](20\d{2})(?:\s*तक)?/i;
+    const reRange = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:to|से|\\-|–|—)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mNamesEn}|${mNamesHi})(?:[\\s,]*(\\d{2,4}))?(?:\\s*तक)?`, 'i');
     const reISO = /\b(20\d{2})[\/\-\.\s](\d{1,2})[\/\-\.\s](\d{1,2})\b/;
-    const reDMY = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-\\./]*(${mNames})\\b(?:[\\s,\\-\\./]*(\\d{2,4}))?`, 'i');
-    const reMDY = new RegExp(`\\b(${mNames})[\\s\\-\\./]+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:[\\s,\\-\\./]*(\\d{2,4}))?`, 'i');
+    const reDMY = new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-\\./]+(${mNamesEn}|${mNamesHi})(?:[\\s,\\-\\./]*(\\d{2,4}))?`, 'i');
+    const reMDY = new RegExp(`(${mNamesEn}|${mNamesHi})[\\s\\-\\./]+(\\d{1,2})(?:st|nd|rd|th)?(?:[\\s,\\-\\./]*(\\d{2,4}))?`, 'i');
     const reNumFull = /\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})\b/;
 
     const normY = (yStr) => {
@@ -8305,10 +8320,29 @@ html.cd-zen-active #cd-room-pill {
       return n < 100 ? (2000 + n) : n;
     };
 
+    const lookupMonth = (rawM) => {
+      const key = String(rawM || '').toLowerCase();
+      return MONTH_MAP[key];
+    };
+
     let m;
+    // Full numeric range: e.g. "02-03-2026 से 05-03-2026 तक"
+    if ((m = line.match(reFullRange))) {
+      const dt1 = new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+      const dt2 = new Date(parseInt(m[6], 10), parseInt(m[5], 10) - 1, parseInt(m[4], 10));
+      const diff = Math.round((dt2 - dt1) / 86400000);
+      if (!isNaN(diff) && diff >= 0 && diff <= 20) {
+        const dates = [];
+        for (let i = 0; i <= diff; i++) {
+          const cur = new Date(dt1); cur.setDate(cur.getDate() + i);
+          dates.push(toIsoDate(cur.getFullYear(), cur.getMonth(), cur.getDate()));
+        }
+        return { dates: dates.filter(Boolean), rest: line.replace(m[0], ' ') };
+      }
+    }
     if ((m = line.match(reRange))) {
       const d1 = parseInt(m[1], 10), d2 = parseInt(m[2], 10);
-      const mIdx = MONTH_MAP[m[3].toLowerCase()];
+      const mIdx = lookupMonth(m[3]);
       const yr = normY(m[4]);
       if (mIdx !== undefined && d2 >= d1 && (d2 - d1) <= 14) {
         const dates = [];
@@ -8324,14 +8358,14 @@ html.cd-zen-active #cd-room-pill {
       if (iso) return { dates: [iso], rest: line.replace(m[0], ' ') };
     }
     if ((m = line.match(reDMY))) {
-      const mIdx = MONTH_MAP[m[2].toLowerCase()];
+      const mIdx = lookupMonth(m[2]);
       if (mIdx !== undefined) {
         const iso = toIsoDate(normY(m[3]), mIdx, parseInt(m[1], 10));
         if (iso) return { dates: [iso], rest: line.replace(m[0], ' ') };
       }
     }
     if ((m = line.match(reMDY))) {
-      const mIdx = MONTH_MAP[m[1].toLowerCase()];
+      const mIdx = lookupMonth(m[1]);
       if (mIdx !== undefined) {
         const iso = toIsoDate(normY(m[3]), mIdx, parseInt(m[2], 10));
         if (iso) return { dates: [iso], rest: line.replace(m[0], ' ') };
@@ -8351,11 +8385,14 @@ html.cd-zen-active #cd-room-pill {
 
   function parseHolidaysFromText(rawText, fallbackYear, sourceTag) {
     const fy = parseInt(fallbackYear, 10) || new Date().getFullYear();
-    const lines = String(rawText || '').split(/\r?\n/).map(normalizeOcrLine).filter(Boolean);
+    // Collapse wrapped Hindi "DD-MM-YYYY से\nDD-MM-YYYY तक" ranges across lines before parsing!
+    const mergedText = toAsciiDigits(String(rawText || ''))
+      .replace(/(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})\s*से\s*\r?\n\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})/g, '$1 से $2');
+    const lines = mergedText.split(/\r?\n/).map(normalizeOcrLine).filter(Boolean);
     const out = [];
     const seen = new Set();
 
-    const isJunk = (nm) => !nm || nm.length < 2 || /^(date|day|month|holiday|holidays|occasion|festival|sr|sr no|name|list|year|page|gazetted|remarks?)$/i.test(nm);
+    const isJunk = (nm) => !nm || nm.length < 2 || /^(date|day|month|holiday|holidays|occasion|festival|sr|sr no|name|list|year|page|gazetted|remarks?|तक|से|दिन|दिनांक|अवधि|कृष्ण|शुक्ल|द्वितीया|तृतीया|चतुर्थी|पंचमी|षष्ठी|सप्तमी|अष्टमी|नवमी|दशमी|एकादशी|द्वादशी|त्रयोदशी|चतुर्दशी|पूर्णिमा|अमावस्या|प्रतिपदा)$/i.test(nm);
     const pushRow = (iso, name) => {
       const nm = cleanHolidayName(name);
       if (!iso || isJunk(nm)) return;
@@ -8367,22 +8404,22 @@ html.cd-zen-active #cd-room-pill {
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (/^\s*(sr\.?\s*no|date\s+day|holiday\s+list|academic\s+calendar|government of)/i.test(line)) continue;
+      if (/^\s*(sr\.?\s*no|date\s+day|holiday\s+list|academic\s+calendar|government of)/i.test(line) || HI_HEADER_RE.test(line)) continue;
       const found = extractDateFromLine(line, fy);
       if (!found) continue;
 
       let name = cleanHolidayName(found.rest);
-      // Multi-line table support: if date line has no name, check next/prev line
+      // Multi-line table support: check next/prev line if date line had no clean name
       if (isJunk(name)) {
         const nextLine = lines[i + 1];
-        if (nextLine && !extractDateFromLine(nextLine, fy)) {
+        if (nextLine && !extractDateFromLine(nextLine, fy) && !HI_HEADER_RE.test(nextLine)) {
           const nClean = cleanHolidayName(nextLine);
           if (!isJunk(nClean)) name = nClean;
         }
       }
       if (isJunk(name)) {
         const prevLine = lines[i - 1];
-        if (prevLine && !extractDateFromLine(prevLine, fy)) {
+        if (prevLine && !extractDateFromLine(prevLine, fy) && !HI_HEADER_RE.test(prevLine)) {
           const pClean = cleanHolidayName(prevLine);
           if (!isJunk(pClean)) name = pClean;
         }
@@ -8430,8 +8467,8 @@ html.cd-zen-active #cd-room-pill {
           for (let i = 0; i < d.length; i += 4) {
             const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
             let norm = ((lum - minL) / span) * 255;
-            // Gentle contrast S-curve + light threshold cleanup
-            norm = norm > 185 ? 255 : (norm < 85 ? 0 : Math.round((norm - 85) * 2.55));
+            // Aggressive watermark removal: faint pink/blue seals become pure white while black text stays crisp
+            norm = norm > 152 ? 255 : (norm < 92 ? 0 : Math.round((norm - 92) * 4.25));
             d[i] = d[i + 1] = d[i + 2] = norm;
           }
           ctx.putImageData(imgData, 0, 0);
@@ -8494,10 +8531,10 @@ html.cd-zen-active #cd-room-pill {
       setProg(14, 'Loading OCR reader…');
       const T = await loadTesseract();
 
-      worker = await T.createWorker('eng', 1, {
+      worker = await T.createWorker(ocrLang, 1, {
         logger: msg => {
           if (msg && msg.status === 'recognizing text' && typeof msg.progress === 'number') {
-            setProg(Math.min(92, Math.round(22 + msg.progress * 70)), `Scanning holiday table… ${Math.round(msg.progress * 100)}%`);
+            setProg(Math.min(92, Math.round(22 + msg.progress * 70)), `Scanning (${ocrLang === 'eng+hin' ? 'Hindi + English' : 'English'})… ${Math.round(msg.progress * 100)}%`);
           }
         }
       });
@@ -8727,9 +8764,14 @@ html.cd-zen-active #cd-room-pill {
               <input type="file" accept="image/*" id="cd-hol-file-inp" hidden>
             </label>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-secondary)">
-            <label for="cd-hol-year">Default year:</label>
-            <input id="cd-hol-year" type="number" min="2024" max="2035" value="${defaultYear}" style="width:82px;padding:4px 7px;font-size:12.5px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--ink-secondary)">
+            <label for="cd-hol-lang">Language:</label>
+            <select id="cd-hol-lang" style="width:auto;padding:4px 8px;font-size:12.5px">
+              <option value="eng+hin" ${ocrLang === 'eng+hin' ? 'selected' : ''}>Hindi + English (हिन्दी)</option>
+              <option value="eng" ${ocrLang === 'eng' ? 'selected' : ''}>English only (faster)</option>
+            </select>
+            <label for="cd-hol-year">Year:</label>
+            <input id="cd-hol-year" type="number" min="2024" max="2035" value="${defaultYear}" style="width:76px;padding:4px 7px;font-size:12.5px">
           </div>
         </div>
         <div class="cd-hol-ai-handoff">
@@ -9032,6 +9074,10 @@ html.cd-zen-active #cd-room-pill {
       if (file) runPhotoOCR(file);
       return;
     }
+    if (ev.target.id === 'cd-hol-lang') {
+      ocrLang = ev.target.value === 'eng' ? 'eng' : 'eng+hin';
+      return;
+    }
     if (ev.target.id === 'cd-hol-year') {
       const y = parseInt(ev.target.value, 10);
       if (y >= 2024 && y <= 2035) defaultYear = y;
@@ -9162,7 +9208,7 @@ html.cd-zen-active #cd-room-pill {
     }
     const aiBtn = ev.target.closest('[data-cd-hol-ai]');
     if (aiBtn) {
-      const promptTxt = `Extract every holiday from this college holiday calendar image as one line per holiday in the exact format:\nDD MMM YYYY - Holiday Name\n\nExample:\n26 Jan 2027 - Republic Day\n23 Mar 2027 - Holi\nOutput only the list, no extra commentary.`;
+      const promptTxt = `Extract every holiday from this college holiday calendar image (Hindi or English) as one line per holiday in the exact format:\nDD MMM YYYY - Holiday Name\n\nFor multi-day ranges write:\n02-03-2026 से 05-03-2026 तक - Holi Holiday\n\nIgnore Vikram Samvat/Tithi columns and weekdays. Output only the clean list.`;
       if (navigator.clipboard) navigator.clipboard.writeText(promptTxt).catch(() => {});
       const targetUrl = aiBtn.dataset.cdHolAi === 'chatgpt' ? 'https://chatgpt.com/' : 'https://gemini.google.com/app';
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
