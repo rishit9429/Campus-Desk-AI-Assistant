@@ -1,5 +1,5 @@
-/* Campus Desk Service Worker — v20 */
-const CACHE_NAME = 'campus-desk-v20';
+/* Campus Desk Service Worker — v21 */
+const CACHE_NAME = 'campus-desk-v21';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -73,4 +73,3 @@ self.addEventListener('fetch', event => {
     })
   );
 });
-
